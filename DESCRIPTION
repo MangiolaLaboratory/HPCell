@@ -1,6 +1,6 @@
 Package: HPCell
 Title: Massively-Parallel R Native Pipeline for Single-Cell Analysis
-Version: 0.6.0
+Version: 0.7.0
 Authors@R: c(person("Stefano", "Mangiola", email = "mangiolastefano@gmail.com",
                   role = c("aut", "cre")),
                   person("Jiayi", "Si", email = "si.j@wehi.edu.au",
@@ -80,7 +80,7 @@ Suggests:
     SuperCell,
     scRNAseq,
     SeuratDisk,
-    zellkonverter,
+    anndataR,
     BiocGenerics,
     RColorBrewer,
     circlize,
@@ -93,7 +93,6 @@ Suggests:
     scales
 Encoding: UTF-8
 LazyData: true
-RoxygenNote: 7.3.3
 SystemRequirements: GNU make
 biocViews: 
     ImmunoOncology, 
@@ -107,3 +106,4 @@ biocViews:
     Clustering
 LazyDataCompression: xz
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

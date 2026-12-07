@@ -9,13 +9,22 @@ save_experiment_data(data, dir, container_type = "anndata")
 \arguments{
 \item{data}{A data object to save.}
 
-\item{dir}{A character vector of length one specifies the file path, or directory path.}
+\item{dir}{A character vector of length one specifies the file path, or directory path.
+For \code{"anndata"}, this is the path without the \code{.h5ad} extension.}
 
-\item{container_type}{A character vector of length one specifies the input data type.}
+\item{container_type}{A character vector of length one specifies the input data type.
+One of \code{"anndata"} (\code{.h5ad}), \code{"sce_rds"}, \code{"seurat_rds"}, \code{"sce_hdf5"},
+and \code{"seurat_h5"}.}
 }
 \value{
-An object stored in the defined path.
+For \code{"anndata"}, the \code{SingleCellExperiment} read back from the written
+\code{.h5ad} file. Other container types return \code{data}, or the path written by
+the corresponding saver.
 }
 \description{
-Save various types of single-cell data
+Saves a single-cell data object. For \code{container_type = "anndata"}, the object
+is written with \code{anndataR::write_h5ad()} to \code{paste0(dir, ".h5ad")} using gzip
+compression. The first assay is stored as \code{X} through \code{x_mapping}. The file
+is then read back with \code{\link[=read_data_container]{read_data_container()}} and that object is returned.
+Writing requires the suggested package \code{anndataR}.
 }

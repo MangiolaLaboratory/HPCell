@@ -11,11 +11,17 @@ read_data_container(file, container_type = "anndata")
 For data format anndata, rds and seurat_h5, use file path.
 For data format hdf5, use directory path.}
 
-\item{container_type}{A character vector of length one specifies the input data type.}
+\item{container_type}{A character vector of length one specifies the input data type.
+One of \code{"anndata"} (\code{.h5ad}), \code{"sce_rds"}, \code{"seurat_rds"}, \code{"sce_hdf5"},
+and \code{"seurat_h5"}.}
 }
 \value{
-A \verb{[Seurat::Seurat-class]} object
+For \code{"anndata"}, a \code{SingleCellExperiment}. Other container types
+return the object stored in \code{file}.
 }
 \description{
-Read various types of single-cell data
+Reads a single-cell data file. For \code{container_type = "anndata"}, the \code{.h5ad}
+file is read with \code{anndataR::read_h5ad(as = "SingleCellExperiment", backed = TRUE)}.
+That call requires the suggested package \code{anndataR}. Layers keep their names.
+The main matrix is an HDF5-backed assay named \code{"X"}, placed after those layers.
 }
