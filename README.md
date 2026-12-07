@@ -62,7 +62,7 @@ data containers, including on-disk (which we recomend).
 - seurat_rds
 - seurat_h5
 - sce_rds
-- anndata
+- anndata (`.h5ad`, read and written with the suggested package `anndataR`)
 - sce_hdf5
 
 ``` r

@@ -2124,7 +2124,7 @@ create_pseudobulk <- function(input_read_RNA_assay,
   #     .abundance = counts
   #   ) 
   
-  # Covert pseudobulk to SCE representation as zellkonverter::writeH5AD 
+  # Convert pseudobulk to SCE representation as anndataR::write_h5ad
   #  does not support saving a SummarizedExperiment
   if (container_type == "anndata") {
     pseudobulk = SingleCellExperiment(

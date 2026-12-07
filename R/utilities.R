@@ -20,11 +20,21 @@ pow = function(a,b){	a^b }
 eq = function(a,b){	a==b }
 
 #' Read various types of single-cell data
+#'
+#' @description
+#' Reads a single-cell data file. For `container_type = "anndata"`, the `.h5ad`
+#' file is read with `anndataR::read_h5ad(as = "SingleCellExperiment", backed = TRUE)`.
+#' That call requires the suggested package `anndataR`. Layers keep their names.
+#' The main matrix is an HDF5-backed assay named `"X"`, placed after those layers.
+#'
 #' @param file A character vector of length one specifies the file path, or directory path.
 #'   For data format anndata, rds and seurat_h5, use file path.
 #'   For data format hdf5, use directory path.
 #' @param container_type A character vector of length one specifies the input data type.
-#' @return A `[Seurat::Seurat-class]` object
+#'   One of `"anndata"` (`.h5ad`), `"sce_rds"`, `"seurat_rds"`, `"sce_hdf5"`,
+#'   and `"seurat_h5"`.
+#' @return For `"anndata"`, a `SingleCellExperiment`. Other container types
+#'   return the object stored in `file`.
 #' @importFrom HDF5Array loadHDF5SummarizedExperiment
 #' @export
 read_data_container <- function(file,
@@ -37,14 +47,13 @@ read_data_container <- function(file,
   }
   
   if (container_type == "anndata") {
-    if (!requireNamespace("zellkonverter", quietly = TRUE)) {
-      stop("HPCell says: You need to install the zellkonverter package.")
+    if (!requireNamespace("anndataR", quietly = TRUE)) {
+      stop("HPCell says: You need to install the anndataR package.")
     }
   }
   
   switch(container_type,
-         "anndata" = zellkonverter::readH5AD(file, reader = "R", use_hdf5 = TRUE, 
-                                             obs = FALSE, raw = FALSE, layers = FALSE),
+         "anndata" = anndataR::read_h5ad(file, as = "SingleCellExperiment", backed = TRUE),
          "sce_rds" = readRDS(file),
          "seurat_rds" = readRDS(file),
          "sce_hdf5" = loadHDF5SummarizedExperiment(file),
@@ -53,10 +62,23 @@ read_data_container <- function(file,
 }
 
 #' Save various types of single-cell data
+#'
+#' @description
+#' Saves a single-cell data object. For `container_type = "anndata"`, the object
+#' is written with `anndataR::write_h5ad()` to `paste0(dir, ".h5ad")` using gzip
+#' compression. The first assay is stored as `X` through `x_mapping`. The file
+#' is then read back with [read_data_container()] and that object is returned.
+#' Writing requires the suggested package `anndataR`.
+#'
 #' @param data A data object to save.
 #' @param dir A character vector of length one specifies the file path, or directory path.
+#'   For `"anndata"`, this is the path without the `.h5ad` extension.
 #' @param container_type A character vector of length one specifies the input data type.
-#' @return An object stored in the defined path.
+#'   One of `"anndata"` (`.h5ad`), `"sce_rds"`, `"seurat_rds"`, `"sce_hdf5"`,
+#'   and `"seurat_h5"`.
+#' @return For `"anndata"`, the `SingleCellExperiment` read back from the written
+#'   `.h5ad` file. Other container types return `data`, or the path written by
+#'   the corresponding saver.
 #' @importFrom HDF5Array loadHDF5SummarizedExperiment saveHDF5SummarizedExperiment
 #' @importFrom SummarizedExperiment assay
 #' @export
@@ -71,8 +93,8 @@ save_experiment_data <- function(data,
   }
   
   if (container_type == "anndata") {
-    if (!requireNamespace("zellkonverter", quietly = TRUE)) {
-      stop("HPCell says: You need to install the zellkonverter package.")
+    if (!requireNamespace("anndataR", quietly = TRUE)) {
+      stop("HPCell says: You need to install the anndataR package.")
     }
   }
   
@@ -80,7 +102,13 @@ save_experiment_data <- function(data,
          "anndata" = {
            if (ncol(assay(data)) == 1) data = data |> duplicate_single_column_assay()
            data = data |> clean_and_report_NA_columns()
-           zellkonverter::writeH5AD(data, paste0(dir, ".h5ad"), compression = "gzip") 
+           anndataR::write_h5ad(
+             data,
+             path = paste0(dir, ".h5ad"),
+             compression = "gzip",
+             mode = "w",
+             x_mapping = SummarizedExperiment::assayNames(data)[[1]]
+           )
            read_data_container(paste0(dir, ".h5ad"), "anndata")
          },
          "sce_rds" = data,

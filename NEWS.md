@@ -1,5 +1,19 @@
 # HPCell NEWS
 
+## HPCell 0.7.0
+
+### Changes
+
+* `.h5ad` files are now read and written with `anndataR` instead of
+  `zellkonverter`. `anndataR` replaces `zellkonverter` in Suggests.
+* `read_data_container()` reads an `.h5ad` file with
+  `anndataR::read_h5ad(as = "SingleCellExperiment", backed = TRUE)`.
+  Layers keep their names. The main matrix is an HDF5-backed assay named
+  `"X"`, placed after those layers.
+* `save_experiment_data()` writes an `.h5ad` file with
+  `anndataR::write_h5ad()` using gzip compression. The first assay is stored
+  as `X`, and the function returns the object read back from that file.
+
 ## HPCell 0.6.0
 
 ### New features

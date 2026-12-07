@@ -44,7 +44,8 @@ the input data. One of \code{"symbol"} or \code{"ensembl"}.}
 \item{data_container_type}{Character scalar specifying the input data format.
 Accepted values: \code{"sce_rds"} (SingleCellExperiment RDS),
 \code{"seurat_rds"} (Seurat RDS), \code{"sce_hdf5"} (HDF5-backed SCE),
-\code{"seurat_h5"} (HDF5-backed Seurat).}
+\code{"seurat_h5"} (HDF5-backed Seurat), \code{"anndata"} (\code{.h5ad}, read with the
+suggested package \code{anndataR}).}
 
 \item{verbosity}{Reporter string passed to \code{targets::tar_make()}. Defaults to
 the current targets configuration value.}

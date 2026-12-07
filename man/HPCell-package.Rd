@@ -13,6 +13,7 @@ Massively-parallel R native pipeline for single-cell analysis.
 
 Authors:
 \itemize{
+  \item Stefano Mangiola \email{mangiolastefano@gmail.com}
   \item Jiayi Si \email{si.j@wehi.edu.au}
 }
 

@@ -21,7 +21,8 @@
 #' @param data_container_type Character scalar specifying the input data format.
 #'   Accepted values: `"sce_rds"` (SingleCellExperiment RDS),
 #'   `"seurat_rds"` (Seurat RDS), `"sce_hdf5"` (HDF5-backed SCE),
-#'   `"seurat_h5"` (HDF5-backed Seurat).
+#'   `"seurat_h5"` (HDF5-backed Seurat), `"anndata"` (`.h5ad`, read with the
+#'   suggested package `anndataR`).
 #' @param verbosity Reporter string passed to `targets::tar_make()`. Defaults to
 #'   the current targets configuration value.
 #' @param error Error-handling strategy passed to `targets::tar_option_set()`.
