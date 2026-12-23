@@ -29,7 +29,8 @@ One of \code{"symbol"} or \code{"ensembl"}.}
 }
 \value{
 A tibble with columns: \code{.cell}, \code{logProb}, \code{FDR}, \code{empty_droplet}
-(logical classification).
+(logical classification), and \code{sample_id} when that column is present in
+the input object.
 }
 \description{
 \code{empty_droplet_id} distinguishes between empty and non-empty droplets using the DropletUtils package.

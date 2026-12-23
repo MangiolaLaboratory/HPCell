@@ -1,6 +1,64 @@
 ## quiets concerns of R CMD check re: the .'s that appear in pipelines
 if(getRversion() >= "2.15.1")  utils::globalVariables(c("."))
 
+# Extract a tibble of .cell + sample_id from a Seurat or SCE object.
+# Returns NULL when the object has no sample_id column.
+.get_sample_tbl <- function(obj) {
+  col_nms <- tryCatch(
+    if (inherits(obj, "Seurat")) {
+      colnames(obj[[]])
+    } else {
+      colnames(SummarizedExperiment::colData(obj))
+    },
+    error = function(e) character(0)
+  )
+  sample_nms <- col_nms[tolower(col_nms) == "sample_id"]
+  if (length(sample_nms) == 0L) return(NULL)
+
+  if (inherits(obj, "Seurat")) {
+    obj[[]] |>
+      tibble::as_tibble(rownames = ".cell") |>
+      dplyr::select(".cell", dplyr::all_of(sample_nms))
+  } else {
+    SummarizedExperiment::colData(obj) |>
+      tibble::as_tibble(rownames = ".cell") |>
+      dplyr::select(".cell", dplyr::all_of(sample_nms))
+  }
+}
+
+# Join key: .cell plus sample_id when that column is on both sides.
+# Avoids sample_id.x / sample_id.y when QC tibbles carry sample_id.
+.sample_join_keys <- function(lhs_obj, rhs_tbl) {
+  if (is.null(rhs_tbl)) return(".cell")
+  lhs_cols <- tryCatch(
+    if (inherits(lhs_obj, "Seurat")) {
+      colnames(lhs_obj[[]])
+    } else {
+      colnames(SummarizedExperiment::colData(lhs_obj))
+    },
+    error = function(e) character(0)
+  )
+  shared <- intersect(
+    lhs_cols[tolower(lhs_cols) == "sample_id"],
+    colnames(rhs_tbl)
+  )
+  unique(c(".cell", shared))
+}
+
+# Append sample_id to a per-cell QC tibble when it is not already present.
+.append_sample_cols <- function(result, obj = NULL, sample_tbl = NULL) {
+  if (is.null(result)) return(result)
+  if (is.null(sample_tbl)) sample_tbl <- .get_sample_tbl(obj)
+  if (is.null(sample_tbl)) return(result)
+  extra <- setdiff(colnames(sample_tbl), colnames(result))
+  if (length(extra) == 0L) return(result)
+  dplyr::left_join(
+    result,
+    dplyr::select(sample_tbl, ".cell", dplyr::all_of(extra)),
+    by = ".cell"
+  )
+}
+
 #' Identify Empty Droplets in Single-Cell RNA-seq Data
 #'
 #' @description
@@ -20,7 +78,8 @@ if(getRversion() >= "2.15.1")  utils::globalVariables(c("."))
 #' @param species_db Character string specifying the species reference database to use. Whether its `human` or `mouse`
 #'
 #' @return A tibble with columns: `.cell`, `logProb`, `FDR`, `empty_droplet`
-#'   (logical classification).
+#'   (logical classification), and `sample_id` when that column is present in
+#'   the input object.
 #'
 #' @importFrom AnnotationDbi mapIds
 #' @importFrom stringr str_subset
@@ -41,6 +100,8 @@ empty_droplet_id <- function(input_read_RNA_assay,
   
   if(input_read_RNA_assay |> is.null()) return(NULL)
   if(ncol(input_read_RNA_assay) == 0) return(NULL)
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
   
   #Fix GChecks 
   FDR = NULL 
@@ -136,7 +197,7 @@ empty_droplet_id <- function(input_read_RNA_assay,
         )
     )
 
-  barcode_table
+  .append_sample_cols(barcode_table, sample_tbl = .sample_tbl)
   
   # Check if empty droplets have been identified
   # nFeature_name <- paste0("nFeature_", assay)
@@ -249,7 +310,8 @@ empty_droplet_id <- function(input_read_RNA_assay,
 #'   with fewer expressed genes are classified as empty.
 #'
 #' @return A tibble with columns: `.cell`, `nFeature_expressed_in_sample`,
-#'   `nCount_RNA`, `empty_droplet` (logical classification).
+#'   `nCount_RNA`, `empty_droplet` (logical classification), and `sample_id`
+#'   when that column is present in the input object.
 #'
 #' @importFrom AnnotationDbi mapIds
 #' @importFrom stringr str_subset
@@ -269,6 +331,8 @@ empty_droplet_threshold<- function(input_read_RNA_assay,
                                    RNA_feature_threshold){
   if(input_read_RNA_assay |> is.null()) return(NULL)
   if(ncol(input_read_RNA_assay) == 0) return(NULL)
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
   
   #Fix GChecks 
   FDR = NULL 
@@ -333,7 +397,7 @@ empty_droplet_threshold<- function(input_read_RNA_assay,
   # density_value = density_est$x[which.max(density_est$y)]
   # if (density_value < RNA_feature_threshold) return(NULL)
   
-  result
+  .append_sample_cols(result, sample_tbl = .sample_tbl)
 }
 
 #' Cell Type Annotation Transfer
@@ -401,6 +465,8 @@ annotation_label_transfer <- function(input_read_RNA_assay,
   
   if(input_read_RNA_assay |> is.null()) return(NULL)
   if(ncol(input_read_RNA_assay) == 0) return(NULL)
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
   
   # Get assay
   if(is.null(assay)) assay = input_read_RNA_assay@assays |> names() |> extract2(1)
@@ -412,7 +478,7 @@ annotation_label_transfer <- function(input_read_RNA_assay,
   if (!is.null(empty_droplets_tbl)) {
     input_read_RNA_assay =
       input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by=".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   }
   
@@ -530,9 +596,9 @@ annotation_label_transfer <- function(input_read_RNA_assay,
   } 
   
   if(nrow(data_annotated) <= 30 | is.null(reference_azimuth)){
-    
+  
     # If too little immune cells
-    return(data_annotated)
+    return(.append_sample_cols(data_annotated, sample_tbl = .sample_tbl))
     #saveRDS(output_path)
     #output_path
     
@@ -566,11 +632,43 @@ annotation_label_transfer <- function(input_read_RNA_assay,
     azimuth_annotation = 
       tryCatch({
         
+        # Azimuth looks up Seurat functions on the search path
+        # (https://github.com/satijalab/azimuth/issues/195). library()/require()
+        # are not allowed in package code; attachNamespace() is.
+        if (!"Seurat" %in% .packages()) {
+          loadNamespace("Seurat")
+          attachNamespace("Seurat")
+        }
+        
         if(ncol(input_read_RNA_assay)<200) k.weight = 25
         else k.weight = 50
         
-        input_read_RNA_assay |> RenameAssays(assay.name = assay, new.assay.name = "RNA") |> 
-          Azimuth::RunAzimuth(reference = reference_azimuth, assay = "RNA", umap.name = "refUMAP") |> 
+        # input_read_RNA_assay |> RenameAssays(assay.name = assay, new.assay.name = "RNA") |> 
+        #   Azimuth::RunAzimuth(reference = reference_azimuth, assay = "RNA", umap.name = "refUMAP")
+        {
+          tmp <- input_read_RNA_assay |> RenameAssays(assay.name = assay, new.assay.name = "RNA")
+          
+          # Below is solved in Azimuth 0.5.1: https://github.com/satijalab/azimuth/issues/294
+          # # Azimuth 0.5.0 calls GetAssayData(slot = ...) in ConvertGeneNames(),
+          # # which is defunct in SeuratObject >= 5.0.0. The binding is in
+          # # `imports:Azimuth` (parent.env of Azimuth's namespace), confirmed by
+          # # inspection. Patch it there so all internal Azimuth calls are
+          # # intercepted, then restore on exit.
+          # .az_imp <- parent.env(asNamespace("Azimuth"))
+          # .orig_gad <- get("GetAssayData", envir = .az_imp, inherits = FALSE)
+          # .shim_gad <- local({
+          #   orig <- .orig_gad
+          #   function(object, slot = NULL, layer = NULL, ...) {
+          #     if (!is.null(slot) && is.null(layer)) layer <- slot
+          #     orig(object, layer = layer, ...)
+          #   }
+          # })
+          # try(unlockBinding("GetAssayData", .az_imp), silent = TRUE)
+          # assign("GetAssayData", .shim_gad, envir = .az_imp)
+          # on.exit(assign("GetAssayData", .orig_gad, envir = .az_imp), add = TRUE)
+          
+          Azimuth::RunAzimuth(tmp, reference = reference_azimuth, assay = "RNA", umap.name = "refUMAP")
+        } %>% 
           as_tibble() |>
           dplyr::select(.cell, any_of(
             c(
@@ -635,7 +733,7 @@ annotation_label_transfer <- function(input_read_RNA_assay,
     gc()
   }
   
-  data_annotated
+  .append_sample_cols(data_annotated, sample_tbl = .sample_tbl)
 }
 
 #' Alive Cell Identification
@@ -696,6 +794,8 @@ alive_identification <- function(input_read_RNA_assay,
   high_mitochondrion = NULL 
   
   if (input_read_RNA_assay |> is.null()) return(NULL)
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
   
   if(
     is.null(cell_type_column) && 
@@ -709,7 +809,7 @@ alive_identification <- function(input_read_RNA_assay,
   if (!is.null(empty_droplets_tbl)) {
     input_read_RNA_assay =
       input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by=".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   } 
   
@@ -913,13 +1013,16 @@ alive_identification <- function(input_read_RNA_assay,
     unnest(data)
   
   # Merge
-  mitochondrion |>
+  result <- mitochondrion |>
     left_join(ribosome) |>
     mutate(alive = !high_mitochondrion) |> # & !high_ribosome ) |>
     # Select informative columns
     select(.cell, {{cell_type_column}}, contains("subsets"), contains("observation"),
            contains("high"), alive)
+
+  .append_sample_cols(result, sample_tbl = .sample_tbl)
 }
+
 
 
 #' Doublet Identification
@@ -955,6 +1058,8 @@ doublet_identification <- function(input_read_RNA_assay,
   empty_droplet = NULL 
   
   if (is.null(input_read_RNA_assay)) return(NULL)
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
   
   # Get assay
   if(is.null(assay)) assay = input_read_RNA_assay@assays |> names() |> extract2(1)
@@ -967,9 +1072,10 @@ doublet_identification <- function(input_read_RNA_assay,
   } 
   # Filtering empty
   if (!is.null(empty_droplets_tbl)) { 
+    .empty_keys <- .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)
     input_read_RNA_assay <- input_read_RNA_assay |>
 
-      left_join(empty_droplets_tbl |> select(.cell, empty_droplet), by = ".cell") |>
+      left_join(empty_droplets_tbl |> select(dplyr::all_of(.empty_keys), empty_droplet), by = .empty_keys) |>
       filter(!empty_droplet) 
   }
   
@@ -995,11 +1101,12 @@ doublet_identification <- function(input_read_RNA_assay,
     }
   )
 
-  result |>
+  result <- result |>
     colData() |>
     as_tibble(rownames = ".cell") |>
     select(.cell, scDblFinder.class)
 
+  .append_sample_cols(result, sample_tbl = .sample_tbl)
 }
 
 
@@ -1017,6 +1124,9 @@ doublet_identification <- function(input_read_RNA_assay,
 #' @param feature_nomenclature Character scalar indicating gene identifier type.
 #'   One of `"symbol"` or `"ensembl"`.
 #' @param assay Name of the assay to use. `NULL` uses the first assay.
+#' @param species_db Character string specifying the species reference database
+#'   used to convert gene symbols to Ensembl IDs. One of `"human"` or `"mouse"`.
+#'   Default: `"human"`.
 #'
 #' @return A tibble with cell identifiers and their cell cycle phase classifications
 #'   (G1, S, or G2M).
@@ -1035,13 +1145,17 @@ doublet_identification <- function(input_read_RNA_assay,
 cell_cycle_scoring <- function(input_read_RNA_assay, 
                                empty_droplets_tbl = NULL,
                                feature_nomenclature,
-                               assay = NULL){
+                               assay = NULL,
+                               species_db = "human"){
   #Fix GCHECK
   empty_droplet = NULL 
   .cell = NULL 
   S.Score = NULL 
   G2M.Score = NULL 
   Phase = NULL 
+
+  .sample_tbl <- .get_sample_tbl(input_read_RNA_assay)
+
   # Get assay
   if(is.null(assay)) assay = input_read_RNA_assay@assays |> names() |> extract2(1)
   
@@ -1060,10 +1174,10 @@ cell_cycle_scoring <- function(input_read_RNA_assay,
   
   if (feature_nomenclature == "ensembl") {
     s.features_tidy = Seurat::cc.genes$s.genes |> 
-      convert_gene_names(current_nomenclature = "symbol") |>
+      convert_gene_names(current_nomenclature = "symbol", species = species_db) |>
       filter(stringr::str_detect(gene_id, "ENSG*")) |> dplyr::pull(gene_id)
     g2m.features_tidy = Seurat::cc.genes$g2m.genes |> 
-      convert_gene_names(current_nomenclature = "symbol") |>
+      convert_gene_names(current_nomenclature = "symbol", species = species_db) |>
       filter(stringr::str_detect(gene_id, "ENSG*")) |> dplyr::pull(gene_id)
   } else if (feature_nomenclature == "symbol") {
     s.features_tidy = Seurat::cc.genes$s.genes
@@ -1073,7 +1187,7 @@ cell_cycle_scoring <- function(input_read_RNA_assay,
   # avoid small number of cells 
   if (!is.null(empty_droplets_tbl)) {
     input_read_RNA_assay <- input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by = ".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   } 
   
@@ -1089,8 +1203,9 @@ cell_cycle_scoring <- function(input_read_RNA_assay,
                      set.ident = FALSE) |>
     
     as_tibble() |>
-    select(.cell, S.Score, G2M.Score, Phase) 
-  
+    select(.cell, S.Score, G2M.Score, Phase)
+
+  .append_sample_cols(counts, sample_tbl = .sample_tbl)
 }
 
 
@@ -1145,37 +1260,40 @@ non_batch_variation_removal <- function(input_read_RNA_assay,
   # avoid small number of cells 
   if (!is.null(empty_droplets_tbl)) {
     input_read_RNA_assay <- input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by = ".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   } 
   
   # remove dead cells
   if (!is.null(alive_identification_tbl)) {
+    .alive_keys <- .sample_join_keys(input_read_RNA_assay, alive_identification_tbl)
     input_read_RNA_assay =
       input_read_RNA_assay |>
       left_join(
         alive_identification_tbl ,
-        by=".cell"
+        by = .alive_keys
       ) |> dplyr::filter(alive) 
   }
   
   # remove doublets
   if (!is.null(doublet_identification_tbl)) {
+    .dbl_keys <- .sample_join_keys(input_read_RNA_assay, doublet_identification_tbl)
     input_read_RNA_assay =
       input_read_RNA_assay |>
       left_join(
         doublet_identification_tbl ,
-        by=".cell"
+        by = .dbl_keys
       ) |> dplyr::filter(scDblFinder.class != "doublet") 
   }
   
   if(!is.null(cell_cycle_score_tbl)) {
+    .cc_keys <- .sample_join_keys(input_read_RNA_assay, cell_cycle_score_tbl)
     input_read_RNA_assay = input_read_RNA_assay |>
       
       left_join(
         cell_cycle_score_tbl |>
-          select(.cell, any_of(factors_to_regress)),
-        by=".cell"
+          select(dplyr::all_of(.cc_keys), any_of(factors_to_regress)),
+        by = .cc_keys
       )
   }
   
@@ -1213,20 +1331,25 @@ non_batch_variation_removal <- function(input_read_RNA_assay,
   min_cells <- if (bigm_lgl) 5L else 0L
   new_min_cells = calculate_num_genes_express_in_cells(m, min_cells) # update min_cells if needed
     
-  input_read_RNA_assay <- 
+  input_read_RNA_assay <- tryCatch(
     input_read_RNA_assay |>
-          SCTransform(
-            assay = assay,
-            return.only.var.genes = FALSE,
-            residual.features = NULL,
-            vars.to.regress = factors_to_regress,
-            vst.flavor = "v2",
-            scale_factor = 2186,
-            conserve.memory = TRUE,
-            min_cells = new_min_cells
-          )
-  # |> 
-  #   GetAssayData(assay="SCT")
+      SCTransform(
+        assay = assay,
+        return.only.var.genes = FALSE,
+        residual.features = NULL,
+        vars.to.regress = factors_to_regress,
+        vst.flavor = "v2",
+        scale_factor = 2186,
+        conserve.memory = TRUE,
+        min_cells = new_min_cells
+      ),
+    error = function(e) {
+      warning("HPCell says: post transformed distribution of the sample introduced few overdispersion genes, return NULL because these are very few edge cases.")
+      NULL
+    }
+  )
+  
+  if (is.null(input_read_RNA_assay)) return(NULL)
   
   sct_mat <- input_read_RNA_assay |>  GetAssayData(assay="SCT")
 
@@ -1798,7 +1921,7 @@ split_sample_cell_type_calculate_metacell_membership <- function(sample_sce,
   # avoid small number of cells 
   if (!is.null(empty_droplets_tbl)) {
     sample_sce <- sample_sce |>
-      left_join(empty_droplets_tbl, by = ".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(sample_sce, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   } 
   
@@ -1808,7 +1931,7 @@ split_sample_cell_type_calculate_metacell_membership <- function(sample_sce,
       sample_sce |>
       left_join(
         alive_identification_tbl ,
-        by=".cell"
+        by = .sample_join_keys(sample_sce, alive_identification_tbl)
       ) |> dplyr::filter(alive) 
   }
   
@@ -1818,7 +1941,7 @@ split_sample_cell_type_calculate_metacell_membership <- function(sample_sce,
       sample_sce |>
       left_join(
         doublet_identification_tbl ,
-        by=".cell"
+        by = .sample_join_keys(sample_sce, doublet_identification_tbl)
       ) |> dplyr::filter(scDblFinder.class != "doublet") 
   }
   
@@ -1897,7 +2020,7 @@ preprocessing_output <- function(input_read_RNA_assay,
   if (empty_droplets_tbl |> is.null() |> not()) {
     input_read_RNA_assay =
       input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by = ".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       filter(!empty_droplet)
   } 
   
@@ -1917,18 +2040,22 @@ preprocessing_output <- function(input_read_RNA_assay,
   }
   
   # Filtering dead
-  if(alive_identification_tbl |> is.null() |> not())
+  if(alive_identification_tbl |> is.null() |> not()) {
+    .alive_keys <- .sample_join_keys(input_read_RNA_assay, alive_identification_tbl)
     input_read_RNA_assay = input_read_RNA_assay |>
-    left_join(alive_identification_tbl |> select(.cell, alive), by = ".cell") |>
-    filter(alive) 
+    left_join(alive_identification_tbl |> select(dplyr::all_of(.alive_keys), alive), by = .alive_keys) |>
+    filter(alive)
+  }
   
   
   
   # Filter doublets
-  if(doublet_identification_tbl |> is.null() |> not())
+  if(doublet_identification_tbl |> is.null() |> not()) {
+    .dbl_keys <- .sample_join_keys(input_read_RNA_assay, doublet_identification_tbl)
     input_read_RNA_assay <- input_read_RNA_assay |>
-    left_join(doublet_identification_tbl |> select(.cell, scDblFinder.class), by = ".cell") |>
-    filter(scDblFinder.class!="doublet") 
+    left_join(doublet_identification_tbl |> select(dplyr::all_of(.dbl_keys), scDblFinder.class), by = .dbl_keys) |>
+    filter(scDblFinder.class!="doublet")
+  }
   
   # attach cell cycle
   if(cell_cycle_score_tbl |> is.null() |> not())
@@ -1936,15 +2063,15 @@ preprocessing_output <- function(input_read_RNA_assay,
     input_read_RNA_assay |>
     left_join(
       cell_cycle_score_tbl ,
-      by=".cell"
+      by = .sample_join_keys(input_read_RNA_assay, cell_cycle_score_tbl)
     )
   
   # Attach annotation
   try({
       if (inherits(annotation_label_transfer_tbl, "tbl_df") && nrow(annotation_label_transfer_tbl) > 0){
         input_read_RNA_assay <- input_read_RNA_assay |>
-          left_join(annotation_label_transfer_tbl, by = ".cell") |>
-          left_join(cell_type_ensembl_harmonised_tbl)
+          left_join(annotation_label_transfer_tbl, by = .sample_join_keys(input_read_RNA_assay, annotation_label_transfer_tbl)) |>
+          left_join(cell_type_ensembl_harmonised_tbl, by = .sample_join_keys(input_read_RNA_assay, cell_type_ensembl_harmonised_tbl))
         
         # Replace NA annotation column with "other", as annotations are single-cell level, not related to pseudobulk
         annotation_columns <- c("blueprint_first.labels.fine",  "blueprint_first.labels.coarse",
@@ -2344,21 +2471,23 @@ cell_communication <- function(input_read_RNA_assay,
   # Avoid small number of cells 
   if (!is.null(empty_droplets_tbl)) {
     input_read_RNA_assay <- input_read_RNA_assay |>
-      left_join(empty_droplets_tbl, by = ".cell") |>
+      left_join(empty_droplets_tbl, by = .sample_join_keys(input_read_RNA_assay, empty_droplets_tbl)) |>
       dplyr::filter(!empty_droplet)
   } 
   
   # Avoid dead cells
   if (!is.null(alive_identification_tbl)) {
+    .alive_keys <- .sample_join_keys(input_read_RNA_assay, alive_identification_tbl)
     input_read_RNA_assay <- input_read_RNA_assay |>
-      left_join(alive_identification_tbl |> select(.cell, alive), by = ".cell") |>
+      left_join(alive_identification_tbl |> select(dplyr::all_of(.alive_keys), alive), by = .alive_keys) |>
       dplyr::filter(alive)
   } 
   
   # Avoid doublet
   if (!is.null(doublet_identification_tbl)) {
+    .dbl_keys <- .sample_join_keys(input_read_RNA_assay, doublet_identification_tbl)
     input_read_RNA_assay <- input_read_RNA_assay |> 
-      left_join(doublet_identification_tbl |> select(.cell, scDblFinder.class), by = ".cell") |>
+      left_join(doublet_identification_tbl |> select(dplyr::all_of(.dbl_keys), scDblFinder.class), by = .dbl_keys) |>
       filter(scDblFinder.class!="doublet") 
   }
   
@@ -2375,7 +2504,7 @@ cell_communication <- function(input_read_RNA_assay,
   # Note: CellChat only takes gene symbols as input, thus conversion step is required for ensemble IDs
   if (feature_nomenclature == "ensembl") {
     
-    gene_map = rownames(input_read_RNA_assay) |> convert_gene_names(current_nomenclature = feature_nomenclature) |> 
+    gene_map = rownames(input_read_RNA_assay) |> convert_gene_names(current_nomenclature = feature_nomenclature, species = species_db) |> 
       filter(!is.na(gene_name))
     
     input_read_RNA_assay = input_read_RNA_assay[gene_map$gene_id, ]
@@ -2395,9 +2524,6 @@ cell_communication <- function(input_read_RNA_assay,
   # CellChat identifyOverExpressedGenes() would only support at least 2 groups
   if (meta |> distinct(.data[[cell_type_column]]) |> pull() |> length() <= 1) return(NULL)
 
-  
-  # Generalise sample column
-  sample_col <- colnames(meta) |> stringr::str_subset("(?i)sample") |> first()
   
   # Choose cellchat reference
   DB <- switch(species_db, human = CellChat::CellChatDB.human, mouse = CellChat::CellChatDB.mouse)
@@ -2435,8 +2561,20 @@ cell_communication <- function(input_read_RNA_assay,
 
     # Filter the number of cells in each group are less than 10
     CellChat::filterCommunication(min.cells = 10) |>
-    CellChat::computeCommunProbPathway() |>
     CellChat::aggregateNet()
+  
+  candidate_pathways <- unique(stats::na.omit(
+    as.character(cellchat@LR$LRsig$pathway_name)
+  ))
+  
+  if (length(candidate_pathways) > 1L) {
+    candidate <- cellchat |> CellChat::computeCommunProbPathway()
+    
+    # Retain netP only if at least two significant pathways remain
+    if (length(candidate@netP$pathways) > 1L) {
+      cellchat <- candidate
+    }
+  }
 
   gc()
 
@@ -2473,7 +2611,7 @@ cell_communication <- function(input_read_RNA_assay,
     pivot_longer(-source, names_to = "target", values_to = "interaction_weight")
   
   result = lr_tbl |> left_join(pathway_tbl,  by = c("source", "target", "pathway_name")) |>
-      mutate(sample_id = unique(meta[[sample_col]])  ) |>
+      mutate(sample_id = unique(cellchat@meta$sample_id)) |>
       left_join(cell_interaction_count) |> left_join(cell_interaction_weight) |>
       as_tibble()
 }

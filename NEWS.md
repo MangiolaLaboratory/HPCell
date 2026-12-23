@@ -1,5 +1,42 @@
 # HPCell NEWS
 
+## HPCell 0.8.0
+
+Merges the `hca` branch (CellNexus / Human Cell Atlas work) into `master`,
+keeping the species-aware (human/mouse) pipeline from `master`.
+
+### New features
+
+* Added post-transformation sanity checks: `sanity_check_transform_samples()`
+  (and its `HPCell` method), `sanity_check_counts_utility()`,
+  `sanity_check_transform_merge()` and `append_sanity_check_report()`, plus the
+  `sanity_checked_sample_stats_report.qmd` report template. Samples with
+  questionable transformed counts are flagged.
+* Added `apply_declared_transform()`, `impute_x_approximate_distribution()` and
+  `snap_near_integer_floats()` to `transform_utility()`. The latter snaps
+  floating-point residuals (e.g. 1e-5) to exact integers after transformation.
+* `initialise_hpc()` gains a `default_controller` argument to set the default
+  `crew` controller for targets that do not specify their own controller via
+  `tar_resources()`. The `species` argument is retained.
+
+### Changes
+
+* `transform_utility()` now follows the `hca` implementation. The assay is
+  always named `"X"` (`assay_name <- "X"`) regardless of the input assay name.
+  The `identity_with_max_limit()` helper is removed.
+* `transform_utility()` computes the mode on the transformed counts and only
+  treats a negative mode as a problem when counts are negative.
+* `calculate_pseudobulk()` no longer runs the `pseudobulk_merge` step in the
+  pipeline; merging is done downstream.
+* `non_batch_variation_removal()` now catches `SCTransform()` failures for edge
+  cases with very few overdispersion genes, emits a warning, and returns
+  `NULL` instead of stopping the pipeline.
+* `cell_communication()` skips `computeCommunProbPathway()` when fewer than two
+  pathways are found, and reads `sample_id` from the CellChat metadata. It keeps
+  the `species_db` argument.
+* `annotation_label_transfer()` keeps the mouse `SingleR` branch and attaches
+  `Seurat` before calling `Azimuth::RunAzimuth()`.
+
 ## HPCell 0.7.0
 
 ### Changes

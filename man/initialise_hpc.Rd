@@ -8,6 +8,7 @@ initialise_hpc(
   input_hpc,
   store = targets::tar_config_get("store"),
   computing_resources = crew_controller_local(workers = 1),
+  default_controller = NULL,
   tier = rep(1, length(input_hpc)),
   debug_step = NULL,
   RNA_assay_name = "RNA",
@@ -29,6 +30,11 @@ element per sample. If names are not set, integer indices are used.}
 
 \item{computing_resources}{A \code{crew} controller object (or list of controllers)
 specifying the computing back-end. Defaults to a local single-worker controller.}
+
+\item{default_controller}{Optional character name of the default \code{crew}
+controller to use for targets that do not specify their own controller.
+Passed to \code{targets::tar_resources(crew = tar_resources_crew(controller = ...))}.
+\code{NULL} uses targets defaults.}
 
 \item{tier}{Integer vector (same length as \code{input_hpc}) assigning each sample
 to a processing tier for tiered execution. Default: all samples in tier 1.}

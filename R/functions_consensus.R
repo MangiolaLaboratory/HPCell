@@ -95,7 +95,7 @@ ensemble_annotation <- function(celltype_matrix, method_weights = NULL, override
 
 add_celltype_level <- function(.data, id_col, level = 0, celltype_tree = NULL) {
   if (is.null(celltype_tree)) {
-    .data_internal(immune_graph)
+    celltype_tree <- .data_internal("immune_graph")
   }
   stopifnot(is(celltype_tree, "igraph"))
   stopifnot(igraph::is_directed(celltype_tree))
@@ -141,7 +141,7 @@ ensemble_annotation2 <- function(celltype_matrix,celltype_tree = NULL,
                                  return_uncertainty=FALSE){
   # prepare immune graph
   if (is.null(celltype_tree)) {
-    celltype_tree  = data(HCAO_graph)
+    celltype_tree <- .data_internal("HCAO_graph")
   }
   node_names = igraph::V(celltype_tree)$name
   path_to_root = lapply(node_names,function(x){
@@ -218,7 +218,7 @@ ensemble_annotation2 <- function(celltype_matrix,celltype_tree = NULL,
 
 check_improvement = function(original_label,new_label,celltype_tree = NULL){
   if (is.null(celltype_tree)) {
-    celltype_tree  = data(immune_graph)
+    celltype_tree <- .data_internal("immune_graph")
   }
   node_names = igraph::V(celltype_tree)$name
   path_to_root = lapply(node_names,function(x){

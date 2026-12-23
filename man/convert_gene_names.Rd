@@ -4,7 +4,7 @@
 \alias{convert_gene_names}
 \title{Gene name conversion using ensembl database}
 \usage{
-convert_gene_names(id, current_nomenclature, species)
+convert_gene_names(id, current_nomenclature, species = "human")
 }
 \arguments{
 \item{id}{Character vector of gene names}
@@ -12,7 +12,7 @@ convert_gene_names(id, current_nomenclature, species)
 \item{current_nomenclature}{Character vector of input gene nomenclature}
 
 \item{species}{Species database to convert against. One of \code{"human"} or
-\code{"mouse"}.}
+\code{"mouse"}. Default: \code{"human"}.}
 }
 \value{
 A data frame of gene name before and after conversion

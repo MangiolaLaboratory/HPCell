@@ -11,6 +11,10 @@
 #' @param store Directory path where pipeline files and targets store are written.
 #' @param computing_resources A `crew` controller object (or list of controllers)
 #'   specifying the computing back-end. Defaults to a local single-worker controller.
+#' @param default_controller Optional character name of the default `crew`
+#'   controller to use for targets that do not specify their own controller.
+#'   Passed to `targets::tar_resources(crew = tar_resources_crew(controller = ...))`.
+#'   `NULL` uses targets defaults.
 #' @param tier Integer vector (same length as `input_hpc`) assigning each sample
 #'   to a processing tier for tiered execution. Default: all samples in tier 1.
 #' @param debug_step Character name of a single target to debug; passed to
@@ -54,6 +58,7 @@
 initialise_hpc <- function(input_hpc,
                            store =  targets::tar_config_get("store"),
                            computing_resources = crew_controller_local(workers = 1),
+                           default_controller = NULL,
                            tier = rep(1, length(input_hpc)),
                            debug_step = NULL,
                            RNA_assay_name = "RNA",
@@ -117,13 +122,14 @@ initialise_hpc <- function(input_hpc,
       controller = crew_controller_group ( readRDS("temp_computing_resources.rds") ), 
       packages = c("HPCell"),
       trust_object_timestamps = TRUE, 
-      workspace_on_error = w
+      workspace_on_error = w,
+      resources = if (!is.null(dc)) tar_resources(crew = tar_resources_crew(controller = dc)) else tar_resources()
     )
      
     target_list = list(  )
     
     } |> 
-    substitute(env = list(d = debug_step, e = error, u = update, g = garbage_collection, w = workspace_on_error)) |> 
+    substitute(env = list(d = debug_step, e = error, u = update, g = garbage_collection, w = workspace_on_error, dc = default_controller)) |> 
     tar_script_append2(script = glue("{store}.R"), append = FALSE)
 
   
@@ -400,7 +406,8 @@ score_cell_cycle_seurat.HPCell = function(input_hpc, target_input = "data_object
       user_function = cell_cycle_scoring |> quote() , 
       input_read_RNA_assay = target_input |> is_target(), 
       empty_droplets_tbl = "empty_tbl" |> is_target() ,
-      feature_nomenclature = "gene_nomenclature" |> is_target() 
+      feature_nomenclature = "gene_nomenclature" |> is_target(),
+      species_db = "species" |> is_target()
     )
   
 }
@@ -640,16 +647,16 @@ calculate_pseudobulk.HPCell = function(input_hpc, group_by = NULL, target_input 
       x = group_by,
       external_path = glue("{input_hpc$initialisation$store}/external") |> as.character(),
       container_type = "data_container_type" |> is_target() 
-    ) |>
-    
-    # merge
-    hpc_merge(
-      target_output = target_output,
-      user_function = pseudobulk_merge |> quote(),
-      external_path = glue("{input_hpc$initialisation$store}/external") |> as.character(),
-      pseudobulk_list = pseudobulk_sample |> is_target(),
-      packages = c("tidySummarizedExperiment", "HPCell")
     )
+    
+    # merge: merge step is performed scalably in downstream 
+    # hpc_merge(
+    #   target_output = target_output,
+    #   user_function = pseudobulk_merge |> quote(),
+    #   external_path = glue("{input_hpc$initialisation$store}/external") |> as.character(),
+    #   pseudobulk_list = pseudobulk_sample |> is_target(),
+    #   packages = c("tidySummarizedExperiment", "HPCell")
+    # )
   
   
 }

@@ -101,7 +101,10 @@ cell_type_ensembl_harmonised <- function(input_read_RNA_assay,
   try({
     if (inherits(annotation_label_transfer_tbl, "tbl_df")){
       input_read_RNA_assay <- input_read_RNA_assay |>
-        left_join(annotation_label_transfer_tbl, by = ".cell")
+        left_join(
+          annotation_label_transfer_tbl,
+          by = .sample_join_keys(input_read_RNA_assay, annotation_label_transfer_tbl)
+        )
     }
   }, silent = TRUE)
   

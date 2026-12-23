@@ -8,7 +8,8 @@ cell_cycle_scoring(
   input_read_RNA_assay,
   empty_droplets_tbl = NULL,
   feature_nomenclature,
-  assay = NULL
+  assay = NULL,
+  species_db = "human"
 )
 }
 \arguments{
@@ -22,6 +23,10 @@ containing RNA assay data.}
 One of \code{"symbol"} or \code{"ensembl"}.}
 
 \item{assay}{Name of the assay to use. \code{NULL} uses the first assay.}
+
+\item{species_db}{Character string specifying the species reference database
+used to convert gene symbols to Ensembl IDs. One of \code{"human"} or \code{"mouse"}.
+Default: \code{"human"}.}
 }
 \value{
 A tibble with cell identifiers and their cell cycle phase classifications

@@ -1,7 +1,9 @@
 Package: HPCell
 Title: Massively-Parallel R Native Pipeline for Single-Cell Analysis
-Version: 0.7.0
+Version: 0.8.0
 Authors@R: c(person("Stefano", "Mangiola", email = "mangiolastefano@gmail.com",
+                  role = c("aut")),
+                  person("Mengyuan", "Shen", email = "shen.m@wehi.edu.au",
                   role = c("aut", "cre")),
                   person("Jiayi", "Si", email = "si.j@wehi.edu.au",
                   role = c("aut"))
@@ -107,3 +109,4 @@ biocViews:
 LazyDataCompression: xz
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0
+RoxygenNote: 7.3.3

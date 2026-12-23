@@ -106,8 +106,7 @@ save_experiment_data <- function(data,
              data,
              path = paste0(dir, ".h5ad"),
              compression = "gzip",
-             mode = "w",
-             x_mapping = SummarizedExperiment::assayNames(data)[[1]]
+             mode = "w"
            )
            read_data_container(paste0(dir, ".h5ad"), "anndata")
          },
@@ -191,7 +190,7 @@ duplicate_single_column_assay <- function(data) {
 #' @param id Character vector of gene names
 #' @param current_nomenclature Character vector of input gene nomenclature
 #' @param species Species database to convert against. One of `"human"` or
-#'   `"mouse"`.
+#'   `"mouse"`. Default: `"human"`.
 #' @return A data frame of gene name before and after conversion
 #' @importFrom EnsDb.Hsapiens.v86 EnsDb.Hsapiens.v86
 #' @importFrom EnsDb.Mmusculus.v79 EnsDb.Mmusculus.v79
@@ -199,7 +198,7 @@ duplicate_single_column_assay <- function(data) {
 #' @export
 convert_gene_names <- function(id,
                                current_nomenclature,
-                               species) {
+                               species = "human") {
   ref_species = switch(species, human = EnsDb.Hsapiens.v86, mouse = EnsDb.Mmusculus.v79)
   
   if (current_nomenclature == "symbol"){
