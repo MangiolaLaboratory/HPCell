@@ -33,7 +33,8 @@ with fewer expressed genes are classified as empty.}
 }
 \value{
 A tibble with columns: \code{.cell}, \code{nFeature_expressed_in_sample},
-\code{nCount_RNA}, \code{empty_droplet} (logical classification).
+\code{nCount_RNA}, \code{empty_droplet} (logical classification), and \code{sample_id}
+when that column is present in the input object.
 }
 \description{
 \code{empty_droplet_threshold} identifies empty droplets by applying a gene expression threshold per sample.
